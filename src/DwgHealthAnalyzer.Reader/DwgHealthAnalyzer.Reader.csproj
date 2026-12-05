@@ -2,5 +2,6 @@
   <ItemGroup>
     <ProjectReference Include="../DwgHealthAnalyzer.Core/DwgHealthAnalyzer.Core.csproj" />
     <PackageReference Include="ACadSharp" />
+    <InternalsVisibleTo Include="DwgHealthAnalyzer.Acceptance" />
   </ItemGroup>
 </Project>

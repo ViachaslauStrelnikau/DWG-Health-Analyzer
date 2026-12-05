@@ -48,11 +48,33 @@ if (args is ["--analyze", var id, var scenario])
     return 77;
 }
 
-if (args is not [var workerPath, var drawingPath, var xrefPath])
+if (args is ["--corpus", var corpusWorker, var directory])
 {
-    Console.Error.WriteLine("Usage: acceptance <worker-exe> <AC1032-with-local-xref> <referenced-dwg>");
+    var supervisor = new WorkerSupervisor(corpusWorker, WorkerLimits.Default with { Timeout = TimeSpan.FromSeconds(30) });
+    string[] drawings = Directory.GetFiles(directory, "*.dwg");
+    Check(drawings.Length > 0, "nonempty AC1032 corpus");
+    var clock = Stopwatch.StartNew();
+    int withReaderErrors = 0;
+    foreach (string path in drawings)
+    {
+        string before = Hash(path);
+        var result = await supervisor.AnalyzeAsync(path);
+        if (result.Drawing.ReaderErrors > 0)
+            withReaderErrors++;
+        if (before != Hash(path))
+            throw new InvalidOperationException("Corpus source hash changed.");
+    }
+    Console.WriteLine($"PASS corpus: {drawings.Length} DWG, {withReaderErrors} with reader errors, {clock.Elapsed.TotalSeconds:F1} s");
+    return 0;
+}
+
+if (args.Length is < 3 or > 4)
+{
+    Console.Error.WriteLine("Usage: acceptance <worker-exe> <AC1032-with-local-xref> <referenced-dwg> [stage-0-reference]");
+    Console.Error.WriteLine("       acceptance --corpus <worker-exe> <AC1032-directory>");
     return 2;
 }
+string workerPath = args[0], drawingPath = args[1], xrefPath = args[2];
 
 var temp = Directory.CreateTempSubdirectory("dwg-stage1-");
 try
@@ -64,10 +86,24 @@ try
 
     var actual = new WorkerSupervisor(workerPath, WorkerLimits.Default);
     var result = await actual.AnalyzeAsync(drawingPath);
+    await RuleChecks.Run(temp.FullName, result);
     Check(result.Drawing.XrefRecords > 0, "XREF fixture contains a reference");
     Check(result.Drawing.ModelEntities > 0, "AC1032 model facts");
     Check((await actual.AnalyzeAsync(drawing)).Drawing.Name == Path.GetFileName(drawing),
         "Unicode and spaces");
+    Check((await actual.AnalyzeAsync(drawingPath, profile: "2d")).Profile.Id == "2d", "profile through worker");
+    if (args.Length == 4)
+    {
+        var reference = await actual.AnalyzeAsync(args[3]);
+        var layout = reference.Findings.Single(finding => finding.RuleId == "LAYOUT-001");
+        var entities = reference.Findings.Single(finding => finding.RuleId == "GEO-004");
+        Check(reference.Drawing is { ModelEntities: 1835, PaperEntities: 1 } &&
+            layout.Metrics.Single(metric => metric.Name == "observedViewports").Value == 1 &&
+            entities.Groups.Any(group => group is { Space: "paper", Name: "VIEWPORT", Count: 1 }),
+            "AutoCAD 2027 stage 0 reference counts");
+        Check(result.Xrefs.Any(xref => xref is { Kind: "overlay", PathKind: "relative", LocalStatus: "found" }),
+            "AutoCAD 2027 overlay comparison");
+    }
 
     await Expect("source_missing", () => actual.AnalyzeAsync(Path.Combine(temp.FullName, "missing.dwg")));
     var truncated = Path.Combine(temp.FullName, "truncated.dwg");

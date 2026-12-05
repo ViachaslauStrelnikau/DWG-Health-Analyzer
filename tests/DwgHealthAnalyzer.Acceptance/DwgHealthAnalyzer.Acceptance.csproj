@@ -6,5 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/DwgHealthAnalyzer.App/DwgHealthAnalyzer.App.csproj" />
+    <ProjectReference Include="../../src/DwgHealthAnalyzer.Reader/DwgHealthAnalyzer.Reader.csproj" />
+    <ProjectReference Include="../../src/DwgHealthAnalyzer.Reporting/DwgHealthAnalyzer.Reporting.csproj" />
   </ItemGroup>
 </Project>

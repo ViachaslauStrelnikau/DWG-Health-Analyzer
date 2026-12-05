@@ -1,0 +1,12 @@
+{
+  "id": "unknown",
+  "regApps": 1000,
+  "polylineVertices": 10000,
+  "blockDepth": 10,
+  "annotationScales": 100,
+  "graphNodes": 50000,
+  "graphEdges": 250000,
+  "graphDepthLimit": 1024,
+  "expansionLimit": 1000000000,
+  "examples": 100
+}

@@ -28,7 +28,8 @@ public partial class MainWindow : Window
             var result = await supervisor.AnalyzeAsync(dialog.FileName, cancellationToken: run.Token);
             Status.Text = $"Модель: {result.Drawing.ModelEntities:N0}. Листы: {result.Drawing.PaperEntities:N0} сущностей. " +
                 $"Предупреждения чтения: {result.Drawing.ReaderWarnings:N0}. Ошибки чтения: {result.Drawing.ReaderErrors:N0}. " +
-                $"Правила ещё не проверяются ({result.Coverage.Length}).";
+                $"Предупреждения правил: {result.Findings.Count(finding => finding.Status == "warning")}. " +
+                $"Проверки с неполным покрытием: {result.Coverage.Count(rule => rule.Status == "not_checked")}.";
         }
         catch (OperationCanceledException) { Status.Text = "Чтение отменено."; }
         catch (WorkerFailure failure)

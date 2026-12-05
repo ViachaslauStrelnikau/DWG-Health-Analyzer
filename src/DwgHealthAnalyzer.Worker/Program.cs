@@ -6,7 +6,7 @@ using DwgHealthAnalyzer.Reader;
 
 if (args.Length == 0 || args[0] != "--analyze")
     return ResearchProbe.Run(args);
-if (args.Length != 3 || !Guid.TryParseExact(args[1], "D", out Guid runId) ||
+if (args.Length is < 3 or > 4 || !Guid.TryParseExact(args[1], "D", out Guid runId) ||
     Console.ReadLine() != AnalysisProtocol.StartSignal)
     return 2;
 
@@ -16,11 +16,18 @@ var elapsed = Stopwatch.StartNew();
 Send("progress", "reading");
 try
 {
-    DrawingFacts facts = new AcadDrawingReader().Read(args[2]);
-    var coverage = AnalysisProtocol.RuleIds.Select(id =>
-        new RuleCoverage(id, "not_checked", "rule_not_implemented")).ToArray();
-    Send("result", result: new AnalysisResult(AnalysisProtocol.SchemaVersion, "0.1.0",
-        AcadDrawingReader.Version, started, elapsed.ElapsedMilliseconds, "partial", facts, coverage));
+    string profileId = args.Length == 4 ? args[3] : "unknown";
+    if (!RuleProfile.IsSupported(profileId))
+    {
+        Send("error", "invalid_profile");
+        return 1;
+    }
+    var profile = RuleProfile.Named(profileId);
+    var snapshot = new AcadDrawingReader().Read(args[2]);
+    var report = RuleEngine.Evaluate(snapshot, profile);
+    Send("result", result: new AnalysisResult(AnalysisProtocol.SchemaVersion, "0.2.0",
+        AcadDrawingReader.Version, started, elapsed.ElapsedMilliseconds, "partial", snapshot.Drawing,
+        report.Coverage, RuleEngine.Version, profile, report.Findings, snapshot.Xrefs));
     return 0;
 }
 catch (Exception error)
@@ -31,6 +38,7 @@ catch (Exception error)
         FileNotFoundException or DirectoryNotFoundException => "source_missing",
         UnauthorizedAccessException => "source_access",
         EndOfStreamException => "reader_failed",
+        InvalidDataException or JsonException or ArgumentOutOfRangeException => "analysis_failed",
         IOException io when (io.HResult & 0xFFFF) == 32 => "source_busy",
         OutOfMemoryException => "memory_exhausted",
         _ => "reader_failed"

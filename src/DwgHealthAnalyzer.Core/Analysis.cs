@@ -11,7 +11,7 @@ public sealed record RuleCoverage(string RuleId, string Status, string Reason);
 
 public sealed record AnalysisResult(int SchemaVersion, string AnalyzerVersion, string ReaderVersion,
     DateTimeOffset StartedUtc, long DurationMs, string AnalysisStatus, DrawingFacts Drawing,
-    RuleCoverage[] Coverage);
+    RuleCoverage[] Coverage, string RulesetVersion, RuleProfile Profile, Finding[] Findings, XrefFact[] Xrefs);
 
 public sealed record WorkerEvent(int ProtocolVersion, Guid RunId, string Type,
     string? Code = null, AnalysisResult? Result = null);
@@ -19,7 +19,7 @@ public sealed record WorkerEvent(int ProtocolVersion, Guid RunId, string Type,
 public static class AnalysisProtocol
 {
     public const int Version = 1;
-    public const int SchemaVersion = 1;
+    public const int SchemaVersion = 2;
     public const string StartSignal = "start-v1";
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -39,7 +39,7 @@ public static class AnalysisProtocol
 
 public interface IDrawingReader
 {
-    DrawingFacts Read(string path);
+    DrawingSnapshot Read(string path);
 }
 
 public sealed class DrawingReadException(string code) : Exception(code)

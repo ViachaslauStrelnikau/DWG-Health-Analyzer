@@ -1,2 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="../../rules/p0-profile.json" LogicalName="p0-profile.json" />
+  </ItemGroup>
 </Project>

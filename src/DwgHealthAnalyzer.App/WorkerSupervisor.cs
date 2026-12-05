@@ -19,7 +19,7 @@ public sealed class WorkerFailure(string code, Exception? inner = null) : Except
 public sealed class WorkerSupervisor(string executable, WorkerLimits limits)
 {
     public async Task<AnalysisResult> AnalyzeAsync(string path, IProgress<string>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, string profile = "unknown")
     {
         using var deadline = new CancellationTokenSource(limits.Timeout);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, cancellationToken);
@@ -36,6 +36,8 @@ public sealed class WorkerSupervisor(string executable, WorkerLimits limits)
         start.ArgumentList.Add("--analyze");
         start.ArgumentList.Add(runId.ToString("D"));
         start.ArgumentList.Add(Path.GetFullPath(path));
+        if (profile != "unknown")
+            start.ArgumentList.Add(profile);
 
         try
         {
@@ -168,9 +170,24 @@ public sealed class WorkerSupervisor(string executable, WorkerLimits limits)
         result.Drawing is { Format: "AC1032", SizeBytes: >= 6, ModelEntities: >= 0, PaperEntities: >= 0,
             DefinitionEntities: >= 0, Layouts: >= 0, XrefRecords: >= 0, ReaderWarnings: >= 0, ReaderErrors: >= 0 } facts &&
         !string.IsNullOrWhiteSpace(facts.Name) &&
+        result.RulesetVersion == RuleEngine.Version &&
+        result.Profile.Id is "unknown" or "2d" or "3d" &&
+        result.Profile == RuleProfile.Named(result.Profile.Id) &&
+        result.Xrefs.Length <= Math.Min(100, facts.XrefRecords) &&
+        result.Xrefs.All(xref => xref is { Kind: "attach" or "overlay" }) &&
         result.Coverage.Length == AnalysisProtocol.RuleIds.Count &&
         result.Coverage.Zip(AnalysisProtocol.RuleIds).All(pair => pair.First is
-            { Status: "not_checked", Reason: "rule_not_implemented" } entry && entry.RuleId == pair.Second);
+            { Reason.Length: > 0 } entry && ValidStatus(entry.Status) && entry.RuleId == pair.Second) &&
+        result.Findings.Length == AnalysisProtocol.RuleIds.Count &&
+        result.Findings.All(finding => finding is { RuleVersion: 1 } && ValidStatus(finding.Status) &&
+            finding.Confidence is "confirmed" or "suspected" or "unknown" &&
+            finding.Objects.Length <= Math.Min(result.Profile.Examples, finding.ObjectCount) &&
+            finding.Groups.Length <= Math.Min(result.Profile.Examples * 6, finding.GroupCount)) &&
+        result.Findings.Select(finding => finding.RuleId).ToHashSet(StringComparer.Ordinal)
+            .SetEquals(AnalysisProtocol.RuleIds);
+
+    private static bool ValidStatus(string status) =>
+        status is "warning" or "info" or "passed" or "not_checked" or "not_applicable" or "critical";
 
     private static async Task DrainErrorAsync(Stream stream, CancellationToken token)
     {

@@ -10,6 +10,25 @@
       },
       "dwghealthanalyzer.core": {
         "type": "Project"
+      },
+      "dwghealthanalyzer.reader": {
+        "type": "Project",
+        "dependencies": {
+          "ACadSharp": "[3.8.67, 3.8.67]",
+          "DwgHealthAnalyzer.Core": "[1.0.0, )"
+        }
+      },
+      "dwghealthanalyzer.reporting": {
+        "type": "Project",
+        "dependencies": {
+          "DwgHealthAnalyzer.Core": "[1.0.0, )"
+        }
+      },
+      "ACadSharp": {
+        "type": "CentralTransitive",
+        "requested": "[3.8.67, 3.8.67]",
+        "resolved": "3.8.67",
+        "contentHash": "hL3lsR42QTV37+pVobmg0QZM5c4g9iGPK6r2qgSh86KADyyXnZku/CPsPi53lxVp4kxWfuoVt8k+w1AY8CsHMQ=="
       }
     }
   }

@@ -5,7 +5,8 @@
       "dwghealthanalyzer.app": {
         "type": "Project",
         "dependencies": {
-          "DwgHealthAnalyzer.Core": "[1.0.0, )"
+          "DwgHealthAnalyzer.Core": "[1.0.0, )",
+          "DwgHealthAnalyzer.Reporting": "[1.0.0, )"
         }
       },
       "dwghealthanalyzer.core": {

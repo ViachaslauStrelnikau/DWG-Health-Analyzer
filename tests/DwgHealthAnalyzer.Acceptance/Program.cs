@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -16,7 +17,7 @@ if (args is ["--analyze", var id, var scenario])
     if (Console.ReadLine() != AnalysisProtocol.StartSignal)
         return 2;
 
-    switch (Path.GetFileName(scenario))
+    switch (Path.GetFileNameWithoutExtension(scenario))
     {
         case "oversize":
             Console.Write(new string('x', 8192));
@@ -87,6 +88,7 @@ try
     var actual = new WorkerSupervisor(workerPath, WorkerLimits.Default);
     var result = await actual.AnalyzeAsync(drawingPath);
     await RuleChecks.Run(temp.FullName, result);
+    await InterfaceChecks.Run(temp.FullName, result, workerPath, drawingPath, xrefPath);
     Check(result.Drawing.XrefRecords > 0, "XREF fixture contains a reference");
     Check(result.Drawing.ModelEntities > 0, "AC1032 model facts");
     Check((await actual.AnalyzeAsync(drawing)).Drawing.Name == Path.GetFileName(drawing),

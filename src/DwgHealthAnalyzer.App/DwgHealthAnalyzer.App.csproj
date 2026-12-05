@@ -4,11 +4,14 @@
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <PlatformTarget>x64</PlatformTarget>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DwgHealthAnalyzer.Core/DwgHealthAnalyzer.Core.csproj" />
+    <ProjectReference Include="../DwgHealthAnalyzer.Reporting/DwgHealthAnalyzer.Reporting.csproj" />
     <ProjectReference Include="../DwgHealthAnalyzer.Worker/DwgHealthAnalyzer.Worker.csproj"
                       ReferenceOutputAssembly="false" />
+    <InternalsVisibleTo Include="DwgHealthAnalyzer.Acceptance" />
   </ItemGroup>
   <Target Name="CopyDevelopmentWorker" AfterTargets="Build">
     <ItemGroup>

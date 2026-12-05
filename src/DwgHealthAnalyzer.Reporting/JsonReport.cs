@@ -10,7 +10,7 @@ public static class JsonReport
     {
         if (!includeAbsolutePaths)
             result = result with { Xrefs = result.Xrefs.Select(xref =>
-                xref.PathKind == "relative" ? xref : xref with { SavedPath = null }).ToArray() };
+                xref with { SavedPath = ReportExport.SavedPath(xref, includeAbsolutePaths) }).ToArray() };
         return JsonSerializer.SerializeAsync(destination, result, AnalysisProtocol.Json, cancellationToken);
     }
 }

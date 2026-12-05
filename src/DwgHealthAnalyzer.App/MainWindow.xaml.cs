@@ -1,61 +1,116 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using DwgHealthAnalyzer.Reporting;
 using Microsoft.Win32;
 
 namespace DwgHealthAnalyzer.App;
 
 public partial class MainWindow : Window
 {
-    private readonly WorkerSupervisor supervisor = new(Path.Combine(AppContext.BaseDirectory,
-        "worker", "DwgHealthAnalyzer.Worker.exe"), WorkerLimits.Default);
-    private CancellationTokenSource? activeRun;
+    private readonly AnalysisViewModel model;
+    private readonly Func<string?> pickDrawing;
+    private readonly Func<ReportFormat, string?> pickReport;
 
-    public MainWindow() => InitializeComponent();
+    public MainWindow() : this(new WorkerSupervisor(Path.Combine(AppContext.BaseDirectory, "worker",
+        "DwgHealthAnalyzer.Worker.exe"), WorkerLimits.Default)) { }
 
-    private async void ReadDrawing(object sender, RoutedEventArgs e)
+    internal MainWindow(WorkerSupervisor supervisor, Func<string?>? pickDrawing = null,
+        Func<ReportFormat, string?>? pickReport = null)
     {
-        var dialog = new OpenFileDialog { Filter = "Чертежи DWG (*.dwg)|*.dwg" };
-        if (dialog.ShowDialog(this) != true)
-            return;
+        model = new(supervisor);
+        this.pickDrawing = pickDrawing ?? OpenDrawingDialog;
+        this.pickReport = pickReport ?? OpenReportDialog;
+        InitializeComponent();
+        DataContext = model;
+    }
 
-        using var run = new CancellationTokenSource();
-        activeRun = run;
-        ReadButton.IsEnabled = false;
-        CancelButton.IsEnabled = true;
-        Status.Text = "Читаю чертёж…";
+    private string? OpenDrawingDialog()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Filter = "Чертежи DWG (*.dwg)|*.dwg", CheckFileExists = true, Multiselect = false
+        };
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }
+
+    private string? OpenReportDialog(ReportFormat format)
+    {
+        string extension = format == ReportFormat.Html ? "html" : "json";
+        var dialog = new SaveFileDialog
+        {
+            Filter = $"Отчёт {extension.ToUpperInvariant()} (*.{extension})|*.{extension}",
+            DefaultExt = $".{extension}", AddExtension = true, OverwritePrompt = false,
+            FileName = Path.GetFileNameWithoutExtension(model.DrawingPath) + "-диагностика"
+        };
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }
+
+    private void ChooseDrawing(object sender, RoutedEventArgs e)
+    {
+        if (model.CanChoose && pickDrawing() is { } path)
+            model.SelectDrawing(path);
+    }
+
+    private void PreviewDrawingDrag(object sender, DragEventArgs e)
+    {
+        e.Effects = model.CanChoose && GetDraggedDrawing(e) != null ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void DropDrawing(object sender, DragEventArgs e)
+    {
+        if (model.CanChoose && GetDraggedDrawing(e) is { } path)
+            model.SelectDrawing(path);
+        e.Handled = true;
+    }
+
+    private static string? GetDraggedDrawing(DragEventArgs e) =>
+        e.Data.GetData(DataFormats.FileDrop, autoConvert: false) is string[] { Length: 1 } files &&
+        Path.GetExtension(files[0]).Equals(".dwg", StringComparison.OrdinalIgnoreCase) ? files[0] : null;
+
+    private async void AnalyzeDrawing(object sender, RoutedEventArgs e) => await model.AnalyzeAsync();
+    private void CancelReading(object sender, RoutedEventArgs e) => model.Cancel();
+
+    private async void SaveReport(object sender, RoutedEventArgs e)
+    {
+        if (!model.CanExport || sender is not Button { Tag: string tag })
+            return;
+        var format = tag == "Html" ? ReportFormat.Html : ReportFormat.Json;
+        if (pickReport(format) is { } destination)
+            await model.ExportAsync(destination, format);
+    }
+
+    private void CopyCommand(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string command })
+            return;
         try
         {
-            var result = await supervisor.AnalyzeAsync(dialog.FileName, cancellationToken: run.Token);
-            Status.Text = $"Модель: {result.Drawing.ModelEntities:N0}. Листы: {result.Drawing.PaperEntities:N0} сущностей. " +
-                $"Предупреждения чтения: {result.Drawing.ReaderWarnings:N0}. Ошибки чтения: {result.Drawing.ReaderErrors:N0}. " +
-                $"Предупреждения правил: {result.Findings.Count(finding => finding.Status == "warning")}. " +
-                $"Проверки с неполным покрытием: {result.Coverage.Count(rule => rule.Status == "not_checked")}.";
+            Clipboard.SetText(command);
+            model.StatusText = $"Команда скопирована: {command}";
         }
-        catch (OperationCanceledException) { Status.Text = "Чтение отменено."; }
-        catch (WorkerFailure failure)
+        catch (ExternalException)
         {
-            Status.Text = failure.Code switch
-            {
-                "timeout" => "Истекло время чтения.",
-                "unsupported_format" => "Поддерживается формат AC1032.",
-                "source_busy" => "Чертёж открыт для записи. Выберите сохранённую копию.",
-                "non_local_source" or "reparse_source" => "Выберите локальный DWG без перенаправления пути.",
-                _ => $"Чтение завершилось без результата ({failure.Code})."
-            };
-        }
-        finally
-        {
-            activeRun = null;
-            CancelButton.IsEnabled = false;
-            ReadButton.IsEnabled = true;
+            model.StatusText = "Буфер обмена занят. Повторите копирование.";
         }
     }
 
-    private void CancelReading(object sender, RoutedEventArgs e) => activeRun?.Cancel();
+    private void OpenSource(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Hyperlink { Tag: string url } || !ReportExport.IsOfficialLink(url))
+            return;
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); }
+        catch (Win32Exception) { model.StatusText = "Не удалось открыть справку Autodesk."; }
+    }
 
     protected override void OnClosed(EventArgs e)
     {
-        activeRun?.Cancel();
+        model.Dispose();
         base.OnClosed(e);
     }
 }

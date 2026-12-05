@@ -1,3 +1,4 @@
+using System.IO;
 using DwgHealthAnalyzer.Core;
 using DwgHealthAnalyzer.Reader;
 using DwgHealthAnalyzer.Reporting;

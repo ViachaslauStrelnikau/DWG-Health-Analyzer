@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using DwgHealthAnalyzer.Core;
@@ -26,7 +27,8 @@ try
     var recommendations = RecommendationCatalog.All.ToArray();
     var snapshot = new AcadDrawingReader().Read(args[2]);
     var report = RuleEngine.Evaluate(snapshot, profile);
-    Send("result", result: new AnalysisResult(AnalysisProtocol.SchemaVersion, "0.3.0",
+    string version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+    Send("result", result: new AnalysisResult(AnalysisProtocol.SchemaVersion, version,
         AcadDrawingReader.Version, started, elapsed.ElapsedMilliseconds, "partial", snapshot.Drawing,
         report.Coverage, RuleEngine.Version, profile, report.Findings, snapshot.Xrefs, recommendations));
     return 0;

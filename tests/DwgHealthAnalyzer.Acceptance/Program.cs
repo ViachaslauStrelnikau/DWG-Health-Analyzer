@@ -49,6 +49,12 @@ if (args is ["--analyze", var id, var scenario])
     return 77;
 }
 
+if (args is ["--synthetic", var fixtureDirectory])
+{
+    SyntheticDrawings.Create(fixtureDirectory);
+    return 0;
+}
+
 if (args is ["--corpus", var corpusWorker, var directory])
 {
     var supervisor = new WorkerSupervisor(corpusWorker, WorkerLimits.Default with { Timeout = TimeSpan.FromSeconds(30) });

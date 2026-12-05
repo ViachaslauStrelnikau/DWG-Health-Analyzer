@@ -1,0 +1,39 @@
+name: Publish portable release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+    with:
+      tag: ${{ github.ref_name }}
+      release: true
+  publish:
+    needs: verify
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: portable-win-x64
+          path: artifacts/publish
+      - name: Verify the assets and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKED_COMMIT: ${{ needs.verify.outputs.commit }}
+        run: |
+          ./scripts/Publish-Release.ps1 -Tag $env:GITHUB_REF_NAME -Directory artifacts/publish -Repository $env:GITHUB_REPOSITORY -RunId $env:GITHUB_RUN_ID -Commit $env:CHECKED_COMMIT

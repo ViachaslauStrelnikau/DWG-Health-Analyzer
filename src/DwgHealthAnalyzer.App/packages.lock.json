@@ -8,9 +8,10 @@
       "dwghealthanalyzer.reporting": {
         "type": "Project",
         "dependencies": {
-          "DwgHealthAnalyzer.Core": "[1.0.0, )"
+          "DwgHealthAnalyzer.Core": "[0.5.0-dev, )"
         }
       }
-    }
+    },
+    "net10.0-windows7.0/win-x64": {}
   }
 }

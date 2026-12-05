@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DwgHealthAnalyzer.Core/DwgHealthAnalyzer.Core.csproj" />
+    <ProjectReference Include="../DwgHealthAnalyzer.Worker/DwgHealthAnalyzer.Worker.csproj"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Target Name="CopyDevelopmentWorker" AfterTargets="Build">
+    <ItemGroup>
+      <WorkerFile Include="../DwgHealthAnalyzer.Worker/bin/$(Configuration)/net10.0/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(WorkerFile)" DestinationFolder="$(OutDir)worker" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

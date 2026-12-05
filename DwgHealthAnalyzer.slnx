@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="src/DwgHealthAnalyzer.App/DwgHealthAnalyzer.App.csproj" />
+  <Project Path="src/DwgHealthAnalyzer.Core/DwgHealthAnalyzer.Core.csproj" />
+  <Project Path="src/DwgHealthAnalyzer.Reader/DwgHealthAnalyzer.Reader.csproj" />
+  <Project Path="src/DwgHealthAnalyzer.Reporting/DwgHealthAnalyzer.Reporting.csproj" />
+  <Project Path="src/DwgHealthAnalyzer.Worker/DwgHealthAnalyzer.Worker.csproj" />
+  <Project Path="tests/DwgHealthAnalyzer.Acceptance/DwgHealthAnalyzer.Acceptance.csproj" />
+</Solution>

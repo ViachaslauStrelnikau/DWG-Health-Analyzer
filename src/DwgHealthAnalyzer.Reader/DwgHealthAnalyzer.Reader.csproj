@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../DwgHealthAnalyzer.Core/DwgHealthAnalyzer.Core.csproj" />
+    <PackageReference Include="ACadSharp" />
+  </ItemGroup>
+</Project>

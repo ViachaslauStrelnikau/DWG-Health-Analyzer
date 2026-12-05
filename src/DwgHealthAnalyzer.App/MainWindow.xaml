@@ -1,0 +1,13 @@
+<Window x:Class="DwgHealthAnalyzer.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="DWG Health Analyzer" SizeToContent="Height" Width="560">
+    <StackPanel Margin="24">
+        <StackPanel Orientation="Horizontal">
+            <Button Content="Выбрать DWG и прочитать" Padding="12,6" x:Name="ReadButton" Click="ReadDrawing" />
+            <Button Content="Отмена" Padding="12,6" Margin="8,0,0,0" x:Name="CancelButton"
+                    Click="CancelReading" IsEnabled="False" />
+        </StackPanel>
+        <TextBlock x:Name="Status" Margin="0,16,0,0" TextWrapping="Wrap" />
+    </StackPanel>
+</Window>

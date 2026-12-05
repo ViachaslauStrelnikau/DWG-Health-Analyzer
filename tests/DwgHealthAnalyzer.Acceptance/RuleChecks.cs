@@ -167,7 +167,7 @@ internal static class RuleChecks
         using var output = new MemoryStream();
         await JsonReport.WriteAsync(output, result);
         var parsed = JsonSerializer.Deserialize<AnalysisResult>(output.ToArray(), AnalysisProtocol.Json);
-        Require(parsed is { SchemaVersion: 3 } && parsed.Xrefs.Single().SavedPath == null &&
+        Require(parsed is { SchemaVersion: AnalysisProtocol.SchemaVersion } && parsed.Xrefs.Single().SavedPath == null &&
             parsed.Findings.Length == 14 && parsed.Recommendations.Length == 14,
             "versioned JSON export redacts absolute path");
     }

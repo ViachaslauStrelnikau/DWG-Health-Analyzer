@@ -209,7 +209,7 @@
                     </TabControl>
                 </Grid>
             </Border>
-            <TextBlock Grid.Column="2" Text="Выберите находку, чтобы увидеть измерения и действия." TextWrapping="Wrap"
+            <TextBlock x:Name="EmptyState" Grid.Column="2" Text="{Binding EmptyMessage}" TextWrapping="Wrap"
                 HorizontalAlignment="Center" VerticalAlignment="Center" Margin="22" Foreground="#43586A" IsHitTestVisible="False">
                 <TextBlock.Style><Style TargetType="TextBlock">
                     <Setter Property="Visibility" Value="Collapsed"/>

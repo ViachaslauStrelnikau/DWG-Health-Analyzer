@@ -66,7 +66,7 @@ internal sealed class AnalysisViewModel : INotifyPropertyChanged, IDisposable
     public event PropertyChangedEventHandler? PropertyChanged;
     public ICollectionView Findings { get; }
     public string? DrawingPath { get => drawingPath; private set => Set(ref drawingPath, value); }
-    public string StatusText { get => statusText; set => Set(ref statusText, value); }
+    public string StatusText { get => statusText; set { if (Set(ref statusText, value)) Changed(nameof(EmptyMessage)); } }
     public string ElapsedText { get => elapsedText; private set => Set(ref elapsedText, value); }
     public string ProfileId { get; set; } = "unknown";
     public bool IncludeAbsolutePaths { get; set; }
@@ -75,8 +75,9 @@ internal sealed class AnalysisViewModel : INotifyPropertyChanged, IDisposable
     public bool CanAnalyze => CanChoose && DrawingPath != null;
     public bool CanExport => CanChoose && result != null;
     public bool HasReport => result != null;
+    public string EmptyMessage => HasReport ? "Выберите находку, чтобы увидеть измерения и действия." : StatusText;
     public string FileSummary => result is { } report
-        ? $"{report.Drawing.Format} · {Profile(report.Profile.Id)} · {Number(report.Drawing.SizeBytes)} байт" : "";
+        ? $"{report.Drawing.FormatName} ({report.Drawing.Format}) · {Profile(report.Profile.Id)} · {Number(report.Drawing.SizeBytes)} байт" : "";
     public string ModelCount => result is { } report ? Number(report.Drawing.ModelEntities) : "—";
     public string PaperCount => result is { } report ? Number(report.Drawing.PaperEntities) : "—";
     public string WarningCount => result is { } report ? Number(report.Findings.Count(finding => finding.Status is "warning" or "critical")) : "—";
@@ -171,7 +172,13 @@ internal sealed class AnalysisViewModel : INotifyPropertyChanged, IDisposable
             StatusText = failure.Code switch
             {
                 "timeout" => "Истекло время анализа.",
-                "unsupported_format" => "Поддерживается формат AC1032.",
+                "legacy_format" => $"Обнаружен {DwgFormats.DisplayName(failure.DetectedFormat!)} ({failure.DetectedFormat}). " +
+                    "Минимум — DWG AutoCAD 2000/2000i/2002 (AC1015). Используйте копию в поддерживаемом формате.",
+                "unsupported_format" => $"Обнаружен неподдерживаемый код DWG {failure.DetectedFormat}.",
+                "unknown_format" => "Заголовок не распознан как DWG. Проверьте тип выбранного файла.",
+                "reader_failed" when failure.DetectedFormat is { } format =>
+                    $"Распознан {DwgFormats.DisplayName(format)} ({format}), но модель прочитать не удалось.",
+                "reader_failed" => "Не удалось прочитать модель чертежа.",
                 "source_missing" => "Выбранный файл больше не доступен.",
                 "source_access" => "Нет доступа к выбранному файлу.",
                 "source_busy" => "Чертёж открыт для записи. Выберите сохранённую копию.",
@@ -257,7 +264,7 @@ internal sealed class AnalysisViewModel : INotifyPropertyChanged, IDisposable
                 rows.Add(new(finding, coverage[finding.RuleId], recommendations[finding.RecommendationId]));
             SelectedFinding = Findings.Cast<FindingRow>().FirstOrDefault();
         }
-        foreach (var property in new[] { nameof(HasReport), nameof(FileSummary), nameof(ModelCount),
+        foreach (var property in new[] { nameof(HasReport), nameof(EmptyMessage), nameof(FileSummary), nameof(ModelCount),
             nameof(PaperCount), nameof(WarningCount), nameof(CoverageSummary), nameof(ReaderSummary), nameof(SelectedXrefs) })
             Changed(property);
         RefreshActions();

@@ -47,12 +47,12 @@ catch (Exception error)
         _ => "reader_failed"
     };
     Console.Error.WriteLine(error.GetType().Name);
-    Send("error", code);
+    Send("error", code, detectedFormat: (error as DrawingReadException)?.DetectedFormat);
     return 1;
 }
 
-void Send(string type, string? code = null, AnalysisResult? result = null)
+void Send(string type, string? code = null, AnalysisResult? result = null, string? detectedFormat = null)
 {
-    var message = new WorkerEvent(AnalysisProtocol.Version, runId, type, code, result);
+    var message = new WorkerEvent(AnalysisProtocol.Version, runId, type, code, result, detectedFormat);
     Console.WriteLine(JsonSerializer.Serialize(message, AnalysisProtocol.Json));
 }

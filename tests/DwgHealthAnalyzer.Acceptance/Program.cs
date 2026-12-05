@@ -25,14 +25,14 @@ if (args is ["--analyze", var id, var scenario])
             await Task.Delay(Timeout.Infinite);
             break;
         case "bad-schema":
-            Console.WriteLine(JsonSerializer.Serialize(new { protocolVersion = 2, runId = id, type = "progress" }));
+            Console.WriteLine(JsonSerializer.Serialize(new { protocolVersion = AnalysisProtocol.Version + 1, runId = id, type = "progress" }));
             return 0;
         case "memory":
             const uint commitAndReserve = 0x3000;
             const uint readWrite = 4;
             if (Native.VirtualAlloc(IntPtr.Zero, 256 << 20, commitAndReserve, readWrite) == IntPtr.Zero)
             {
-                Console.WriteLine(JsonSerializer.Serialize(new WorkerEvent(1, Guid.Parse(id), "error",
+                Console.WriteLine(JsonSerializer.Serialize(new WorkerEvent(AnalysisProtocol.Version, Guid.Parse(id), "error",
                     "allocation_denied"), AnalysisProtocol.Json));
                 return 1;
             }
@@ -55,30 +55,82 @@ if (args is ["--synthetic", var fixtureDirectory])
     return 0;
 }
 
+if (args is ["--formats", var formatsWorker, var formatsDirectory])
+{
+    var supervisor = new WorkerSupervisor(formatsWorker, WorkerLimits.Default with { Timeout = TimeSpan.FromSeconds(30) });
+    foreach (string format in new[] { "AC1015", "AC1018", "AC1021", "AC1024", "AC1027", "AC1032" })
+    {
+        string host = Path.Combine(formatsDirectory, format, "fixture.dwg");
+        string dependency = Path.Combine(formatsDirectory, format, "dependency.dwg");
+        string sourceHash = Hash(host), dependencyHash = Hash(dependency);
+        var result = await supervisor.AnalyzeAsync(host);
+        var geometry = result.Findings.Single(item => item.RuleId == "GEO-004");
+        Check(result.Drawing.Format == format && result.Drawing.FormatName == DwgFormats.DisplayName(format) &&
+            result.Drawing is { ModelEntities: 2, PaperEntities: 1, Layouts: 1, XrefRecords: 1 } &&
+            result.Xrefs.Single() is { LocalStatus: "found", Kind: "overlay" } &&
+            geometry.Groups.Any(group => group is { Space: "model", Dimension: "layer", Name: "Слой_Проверка", Count: 1 }),
+            $"{format} fixture, Cyrillic layer and XREF");
+        using var json = new MemoryStream();
+        await DwgHealthAnalyzer.Reporting.JsonReport.WriteAsync(json, result);
+        using var encoded = JsonDocument.Parse(json.ToArray());
+        var info = encoded.RootElement.GetProperty("drawing");
+        Check(info.GetProperty("format").GetString() == format &&
+            info.GetProperty("formatName").GetString() == DwgFormats.DisplayName(format) &&
+            Hash(host) == sourceHash && Hash(dependency) == dependencyHash,
+            $"{format} report and input SHA-256");
+    }
+    return 0;
+}
+
+if (args is ["--reference-formats", var referenceWorker, var referenceDirectory])
+{
+    var supervisor = new WorkerSupervisor(referenceWorker, WorkerLimits.Default with { Timeout = TimeSpan.FromSeconds(30) });
+    foreach (string format in new[] { "AC1015", "AC1018", "AC1021", "AC1024", "AC1027", "AC1032" })
+    {
+        string path = Path.Combine(referenceDirectory, $"sample_{format}.dwg");
+        string before = Hash(path);
+        var result = await supervisor.AnalyzeAsync(path);
+        var groups = result.Findings.Single(item => item.RuleId == "GEO-004").Groups;
+        // Expected top-level counts from the matching AutoCAD-authored ASCII DXF.
+        Check(result.Drawing.Format == format &&
+            result.Drawing is { ModelEntities: 163, PaperEntities: 6, ReaderErrors: 0 } &&
+            groups.Any(group => group is { Space: "model", Dimension: "type", Name: "LINE", Count: 26 }) &&
+            groups.Any(group => group is { Space: "model", Dimension: "type", Name: "INSERT", Count: 6 }) &&
+            groups.Any(group => group is { Space: "paper", Dimension: "type", Name: "VIEWPORT", Count: 6 }) &&
+            Hash(path) == before, $"{format} independent AutoCAD reference and SHA-256");
+    }
+    return 0;
+}
+
 if (args is ["--corpus", var corpusWorker, var directory])
 {
     var supervisor = new WorkerSupervisor(corpusWorker, WorkerLimits.Default with { Timeout = TimeSpan.FromSeconds(30) });
     string[] drawings = Directory.GetFiles(directory, "*.dwg");
-    Check(drawings.Length > 0, "nonempty AC1032 corpus");
+    Check(drawings.Length > 0, "nonempty DWG corpus");
     var clock = Stopwatch.StartNew();
     int withReaderErrors = 0;
+    var byFormat = new SortedDictionary<string, int>(StringComparer.Ordinal);
     foreach (string path in drawings)
     {
         string before = Hash(path);
         var result = await supervisor.AnalyzeAsync(path);
+        byFormat[result.Drawing.Format] = byFormat.GetValueOrDefault(result.Drawing.Format) + 1;
         if (result.Drawing.ReaderErrors > 0)
             withReaderErrors++;
         if (before != Hash(path))
             throw new InvalidOperationException("Corpus source hash changed.");
     }
     Console.WriteLine($"PASS corpus: {drawings.Length} DWG, {withReaderErrors} with reader errors, {clock.Elapsed.TotalSeconds:F1} s");
+    Console.WriteLine(string.Join(", ", byFormat.Select(item => $"{item.Key}: {item.Value}")));
     return 0;
 }
 
 if (args.Length is < 3 or > 4)
 {
     Console.Error.WriteLine("Usage: acceptance <worker-exe> <AC1032-with-local-xref> <referenced-dwg> [stage-0-reference]");
-    Console.Error.WriteLine("       acceptance --corpus <worker-exe> <AC1032-directory>");
+    Console.Error.WriteLine("       acceptance --corpus <worker-exe> <DWG-directory>");
+    Console.Error.WriteLine("       acceptance --formats <worker-exe> <synthetic-format-directory>");
+    Console.Error.WriteLine("       acceptance --reference-formats <worker-exe> <ACadSharp-AutoCAD-samples-directory>");
     return 2;
 }
 string workerPath = args[0], drawingPath = args[1], xrefPath = args[2];
@@ -116,9 +168,15 @@ try
     await Expect("source_missing", () => actual.AnalyzeAsync(Path.Combine(temp.FullName, "missing.dwg")));
     var truncated = Path.Combine(temp.FullName, "truncated.dwg");
     File.WriteAllText(truncated, "AC1032");
-    await Expect("reader_failed", () => actual.AnalyzeAsync(truncated));
+    await Expect("reader_failed", () => actual.AnalyzeAsync(truncated), "AC1032");
     File.WriteAllText(truncated, "AC1027");
-    await Expect("unsupported_format", () => actual.AnalyzeAsync(truncated));
+    await Expect("reader_failed", () => actual.AnalyzeAsync(truncated), "AC1027");
+    File.WriteAllText(truncated, "AC1014");
+    await Expect("legacy_format", () => actual.AnalyzeAsync(truncated), "AC1014");
+    File.WriteAllText(truncated, "AC1036");
+    await Expect("unsupported_format", () => actual.AnalyzeAsync(truncated), "AC1036");
+    File.WriteAllText(truncated, "NO_DWG");
+    await Expect("unknown_format", () => actual.AnalyzeAsync(truncated));
     await Expect("non_local_source", () => actual.AnalyzeAsync(@"\\example.invalid\share\input.dwg"));
     using (File.Open(drawing, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
         await Expect("source_busy", () => actual.AnalyzeAsync(drawing));
@@ -184,10 +242,10 @@ static async Task CheckChildStopped(string path)
     Console.WriteLine("PASS worker process tree stopped");
 }
 
-static async Task Expect(string code, Func<Task<AnalysisResult>> analyze)
+static async Task Expect(string code, Func<Task<AnalysisResult>> analyze, string? format = null)
 {
     try { await analyze(); }
-    catch (WorkerFailure failure) when (failure.Code == code)
+    catch (WorkerFailure failure) when (failure.Code == code && failure.DetectedFormat == format)
     {
         Console.WriteLine("PASS " + code);
         return;

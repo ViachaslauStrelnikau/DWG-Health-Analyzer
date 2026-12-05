@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$Zip,
     [Parameter(Mandatory)][string]$Drawing,
     [Parameter(Mandatory)][string]$Dependency,
+    [ValidateSet('AC1015','AC1018','AC1021','AC1024','AC1027','AC1032')][string]$Format = 'AC1032',
     [string]$OutputDirectory = 'artifacts/smoke'
 )
 . (Join-Path $PSScriptRoot 'Release-Common.ps1')
@@ -67,12 +68,14 @@ finally {
 $result = Get-Content -LiteralPath (Join-Path $reports 'smoke.json') -Raw | ConvertFrom-Json
 $html = Get-Content -LiteralPath (Join-Path $reports 'smoke.html') -Raw
 if ($result.analyzerVersion -cne $manifest.version -or $result.readerVersion -cne $manifest.reader -or
-    $result.rulesetVersion -cne $manifest.ruleset -or $result.drawing.format -cne 'AC1032' -or
-    $result.drawing.modelEntities -ne 2 -or $result.drawing.xrefRecords -ne 1 -or
+    $result.rulesetVersion -cne $manifest.ruleset -or $result.drawing.format -cne $Format -or
+    $result.drawing.formatName -notlike 'DWG AutoCAD *' -or
+    $result.drawing.modelEntities -ne 2 -or $result.drawing.paperEntities -ne 1 -or
+    $result.drawing.xrefRecords -ne 1 -or
     @($result.findings).Count -ne 14 -or $html -notmatch '<!doctype html>' -or
     $html -notmatch 'REF-001' -or $result.xrefs[0].localStatus -cne 'found') {
     throw 'Portable output metrics, versions or report content did not match the synthetic fixture.'
 }
 $hashAfter = (Get-FileHash -LiteralPath $drawingPath, $dependencyPath -Algorithm SHA256).Hash
 if (Compare-Object $hashBefore $hashAfter -SyncWindow 0) { throw 'The smoke inputs changed.' }
-Write-Output "PASS portable WPF, worker, HTML, JSON and SHA-256 ($($manifest.tag))"
+Write-Output "PASS portable WPF, worker, HTML, JSON and SHA-256 ($($manifest.tag), $Format)"

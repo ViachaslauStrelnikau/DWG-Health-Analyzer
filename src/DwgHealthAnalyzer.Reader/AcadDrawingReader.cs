@@ -1,4 +1,3 @@
-using System.Text;
 using ACadSharp.Blocks;
 using ACadSharp.Entities;
 using ACadSharp.IO;
@@ -21,8 +20,11 @@ public sealed class AcadDrawingReader : IDrawingReader
         if (size < header.Length)
             throw new DrawingReadException("short_header");
         source.ReadExactly(header);
-        if (!header.SequenceEqual("AC1032"u8))
-            throw new DrawingReadException("unsupported_format");
+        string format = DwgFormats.ReadCode(header) ?? throw new DrawingReadException("unknown_format");
+        if (DwgFormats.IsLegacy(format))
+            throw new DrawingReadException("legacy_format", format);
+        if (!DwgFormats.IsSupported(format))
+            throw new DrawingReadException("unsupported_format", format);
 
         source.Position = 0;
         int warnings = 0;
@@ -36,14 +38,19 @@ public sealed class AcadDrawingReader : IDrawingReader
             }
         });
         reader.Configuration.KeepUnknownEntities = true;
-        var document = reader.Read();
+        ACadSharp.CadDocument document;
+        try { document = reader.Read(); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            throw new DrawingReadException("reader_failed", format, error);
+        }
         var paper = document.Layouts.Where(layout => layout.IsPaperSpace).ToArray();
         var paperBlocks = paper.Select(layout => layout.AssociatedBlock).ToHashSet();
         var records = document.BlockRecords.Append(document.ModelSpace)
             .Concat(paperBlocks.OfType<BlockRecord>()).Distinct().ToArray();
         var definitions = records.Where(block => block != document.ModelSpace && !paperBlocks.Contains(block)).ToArray();
         var references = definitions.Where(IsExternal).OrderBy(block => block.Handle).ToArray();
-        var drawing = new DrawingFacts(Path.GetFileName(path), Encoding.ASCII.GetString(header), size,
+        var drawing = new DrawingFacts(Path.GetFileName(path), format, size,
             document.ModelSpace.Entities.Count(),
             paperBlocks.Sum(block => block?.Entities.Count() ?? 0),
             definitions.Sum(block => block.Entities.Count()), paper.Length,

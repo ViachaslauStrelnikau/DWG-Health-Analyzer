@@ -33,7 +33,7 @@ public static class HtmlReport
             </style></head><body><header>
             """);
         text.Append("<p>DWG Health Analyzer</p><h1>").Append(E(report.Drawing.Name)).Append("</h1>");
-        Paragraph($"{report.Drawing.Format} · {Number(report.Drawing.SizeBytes)} байт · Профиль: {Profile(report.Profile.Id)}");
+        Paragraph($"{report.Drawing.FormatName} ({report.Drawing.Format}) · {Number(report.Drawing.SizeBytes)} байт · Профиль: {Profile(report.Profile.Id)}");
         Paragraph($"Модель: {Number(report.Drawing.ModelEntities)} · листы: {Number(report.Drawing.PaperEntities)} · определения: {Number(report.Drawing.DefinitionEntities)}");
         Paragraph($"Уведомления парсера: {Number(report.Drawing.ReaderWarnings)} предупреждений, {Number(report.Drawing.ReaderErrors)} ошибок.");
         Paragraph($"Начало (UTC): {report.StartedUtc:yyyy-MM-dd HH:mm:ss} · {Number(report.DurationMs)} мс · анализатор {report.AnalyzerVersion} · ACadSharp {report.ReaderVersion} · правила {report.RulesetVersion} · схема {report.SchemaVersion}");

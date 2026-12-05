@@ -11,9 +11,10 @@ public sealed record WorkerLimits(TimeSpan Timeout, ulong MemoryBytes, int Outpu
     public static WorkerLimits Default { get; } = new(TimeSpan.FromSeconds(180), 2UL << 30, 10 << 20);
 }
 
-public sealed class WorkerFailure(string code, Exception? inner = null) : Exception(code, inner)
+public sealed class WorkerFailure(string code, Exception? inner = null, string? detectedFormat = null) : Exception(code, inner)
 {
     public string Code { get; } = code;
+    public string? DetectedFormat { get; } = detectedFormat;
 }
 
 public sealed class WorkerSupervisor(string executable, WorkerLimits limits)
@@ -66,7 +67,7 @@ public sealed class WorkerSupervisor(string executable, WorkerLimits limits)
                 await worker.WaitForExitAsync(token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
                 if (terminal is { Type: "error", Code: { } code } && worker.ExitCode == 1)
-                    throw new WorkerFailure(code);
+                    throw new WorkerFailure(code, detectedFormat: terminal.DetectedFormat);
                 if (terminal is { Type: "result", Result: { } result } && worker.ExitCode == 0)
                     return result;
                 throw new WorkerFailure(worker.ExitCode == 0 ? "worker_protocol" : "worker_exit");
@@ -143,13 +144,13 @@ public sealed class WorkerSupervisor(string executable, WorkerLimits limits)
 
                 switch (message)
                 {
-                    case { Type: "progress", Code: "reading", Result: null }:
+                    case { Type: "progress", Code: "reading", Result: null, DetectedFormat: null }:
                         progress?.Report("reading");
                         break;
-                    case { Type: "error", Code: not null and not "", Result: null }:
+                    case { Type: "error", Code: not null and not "", Result: null } when ValidErrorFormat(message):
                         terminal = message;
                         break;
-                    case { Type: "result", Code: null, Result: { } result } when IsValid(result):
+                    case { Type: "result", Code: null, DetectedFormat: null, Result: { } result } when IsValid(result):
                         terminal = message;
                         break;
                     default:
@@ -167,8 +168,9 @@ public sealed class WorkerSupervisor(string executable, WorkerLimits limits)
         result.AnalysisStatus == "partial" && result.DurationMs >= 0 &&
         result.StartedUtc.Offset == TimeSpan.Zero && result.StartedUtc != default &&
         !string.IsNullOrWhiteSpace(result.AnalyzerVersion) && !string.IsNullOrWhiteSpace(result.ReaderVersion) &&
-        result.Drawing is { Format: "AC1032", SizeBytes: >= 6, ModelEntities: >= 0, PaperEntities: >= 0,
+        result.Drawing is { SizeBytes: >= 6, ModelEntities: >= 0, PaperEntities: >= 0,
             DefinitionEntities: >= 0, Layouts: >= 0, XrefRecords: >= 0, ReaderWarnings: >= 0, ReaderErrors: >= 0 } facts &&
+        DwgFormats.IsSupported(facts.Format) && facts.FormatName == DwgFormats.DisplayName(facts.Format) &&
         !string.IsNullOrWhiteSpace(facts.Name) &&
         result.RulesetVersion == RuleEngine.Version &&
         RecommendationCatalog.IsValid(result.Recommendations) &&
@@ -187,6 +189,15 @@ public sealed class WorkerSupervisor(string executable, WorkerLimits limits)
             finding.Groups.Length <= Math.Min(result.Profile.Examples * 6, finding.GroupCount)) &&
         result.Findings.Select(finding => finding.RuleId).ToHashSet(StringComparer.Ordinal)
             .SetEquals(AnalysisProtocol.RuleIds);
+
+    private static bool ValidErrorFormat(WorkerEvent message) => message.Code switch
+    {
+        "legacy_format" => DwgFormats.IsLegacy(message.DetectedFormat),
+        "unsupported_format" => DwgFormats.IsVersionCode(message.DetectedFormat) &&
+            !DwgFormats.IsSupported(message.DetectedFormat) && !DwgFormats.IsLegacy(message.DetectedFormat),
+        "reader_failed" => message.DetectedFormat == null || DwgFormats.IsSupported(message.DetectedFormat),
+        _ => message.DetectedFormat == null
+    };
 
     private static bool ValidStatus(string status) =>
         status is "warning" or "info" or "passed" or "not_checked" or "not_applicable" or "critical";

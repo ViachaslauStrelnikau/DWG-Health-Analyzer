@@ -74,6 +74,8 @@ jobs:
           $zip = Join-Path artifacts/release (Get-PortableAssetName $env:PACKAGE_TAG)
           ./scripts/Test-Portable.ps1 -Zip $zip -Drawing artifacts/test/fixtures/fixture.dwg -Dependency artifacts/test/fixtures/dependency.dwg |
             Tee-Object -FilePath artifacts/test/portable-smoke.log
+          ./scripts/Test-Portable.ps1 -Zip $zip -Drawing artifacts/test/fixtures/formats/AC1015/fixture.dwg -Dependency artifacts/test/fixtures/formats/AC1015/dependency.dwg -Format AC1015 -OutputDirectory artifacts/smoke-ac1015 |
+            Tee-Object -FilePath artifacts/test/portable-ac1015.log
       - name: Upload verification files
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -63,7 +63,7 @@ if ((Get-DraftAction $release $marker $isPrerelease) -ceq 'create') {
     $notes = $marker
     if ($isPrerelease) {
         $notes += [Environment]::NewLine + [Environment]::NewLine +
-            "Предварительная версия для Windows 11 x64 и AC1032. " +
+            "Предварительная версия для Windows 11 x64 и DWG от AC1015 до AC1032. " +
             "Полнота исходных ссылок, пригодность записей к очистке и все пользовательские классы не подтверждены."
     }
     $options = @('release','create',$Tag,'--repo',$Repository,'--verify-tag','--generate-notes',

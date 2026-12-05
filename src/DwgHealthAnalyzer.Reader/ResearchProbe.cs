@@ -3,6 +3,7 @@ using System.Text.Json;
 using ACadSharp.IO;
 using ACadSharp.Blocks;
 using ACadSharp.Entities;
+using DwgHealthAnalyzer.Core;
 
 namespace DwgHealthAnalyzer.Reader;
 
@@ -35,7 +36,7 @@ public static class ResearchProbe
             Span<byte> header = stackalloc byte[6];
             source.ReadExactly(header);
             format = Encoding.ASCII.GetString(header);
-            if (format is not ("AC1018" or "AC1021" or "AC1024" or "AC1027" or "AC1032"))
+            if (!DwgFormats.IsSupported(format))
             {
                 WriteResult(new { status = "outside_probe_formats", format });
                 return 1;

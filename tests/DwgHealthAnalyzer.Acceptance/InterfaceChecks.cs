@@ -19,8 +19,9 @@ internal static class InterfaceChecks
         {
             string html = Path.Combine(directory, "Интерфейс.html");
             string json = Path.Combine(directory, "Интерфейс.json");
+            string picked = dwg;
             var window = TestWindow(new WorkerSupervisor(worker, WorkerLimits.Default),
-                () => dwg, format => format == ReportFormat.Html ? html : json);
+                () => picked, format => format == ReportFormat.Html ? html : json);
             try
             {
                 window.Show();
@@ -73,6 +74,15 @@ internal static class InterfaceChecks
                 await Until(() => Control<TextBlock>(window, "RunStatus").Text.Contains("уже существует"));
                 Require(grid.Items.Count == 14 && Control<Button>(window, "HtmlButton").IsEnabled,
                     "WPF keeps report after export error");
+
+                picked = Path.Combine(directory, "legacy.dwg");
+                File.WriteAllText(picked, "AC1014");
+                Click(window, "ChooseButton");
+                Click(window, "AnalyzeButton");
+                var empty = Control<TextBlock>(window, "EmptyState");
+                await Until(() => empty.Text.Contains("AC1014") && Control<Button>(window, "AnalyzeButton").IsEnabled);
+                Require(empty.IsVisible && empty.Text.Contains("AC1015") && grid.Items.Count == 0,
+                    "WPF clearly shows detected legacy format and minimum format");
             }
             finally { window.Close(); }
 

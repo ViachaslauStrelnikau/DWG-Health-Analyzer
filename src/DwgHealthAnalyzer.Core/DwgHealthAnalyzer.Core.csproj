@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <EmbeddedResource Include="../../rules/p0-profile.json" LogicalName="p0-profile.json" />
+    <EmbeddedResource Include="../../rules/p0-recommendations.ru.json" LogicalName="p0-recommendations.ru.json"
+                      WithCulture="false" />
   </ItemGroup>
 </Project>

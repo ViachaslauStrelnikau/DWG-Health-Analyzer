@@ -171,6 +171,7 @@ public sealed class WorkerSupervisor(string executable, WorkerLimits limits)
             DefinitionEntities: >= 0, Layouts: >= 0, XrefRecords: >= 0, ReaderWarnings: >= 0, ReaderErrors: >= 0 } facts &&
         !string.IsNullOrWhiteSpace(facts.Name) &&
         result.RulesetVersion == RuleEngine.Version &&
+        RecommendationCatalog.IsValid(result.Recommendations) &&
         result.Profile.Id is "unknown" or "2d" or "3d" &&
         result.Profile == RuleProfile.Named(result.Profile.Id) &&
         result.Xrefs.Length <= Math.Min(100, facts.XrefRecords) &&
@@ -180,6 +181,7 @@ public sealed class WorkerSupervisor(string executable, WorkerLimits limits)
             { Reason.Length: > 0 } entry && ValidStatus(entry.Status) && entry.RuleId == pair.Second) &&
         result.Findings.Length == AnalysisProtocol.RuleIds.Count &&
         result.Findings.All(finding => finding is { RuleVersion: 1 } && ValidStatus(finding.Status) &&
+            finding.RecommendationId == "REC-" + finding.RuleId &&
             finding.Confidence is "confirmed" or "suspected" or "unknown" &&
             finding.Objects.Length <= Math.Min(result.Profile.Examples, finding.ObjectCount) &&
             finding.Groups.Length <= Math.Min(result.Profile.Examples * 6, finding.GroupCount)) &&

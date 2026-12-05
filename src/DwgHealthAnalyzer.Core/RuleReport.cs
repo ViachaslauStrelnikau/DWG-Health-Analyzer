@@ -48,7 +48,7 @@ public sealed record ObjectExample(string Handle, string Type, string? Layer, st
 public sealed record MetricGroup(string Space, string Dimension, string Name, long Count);
 
 public sealed record Finding(string RuleId, int RuleVersion, string Status, string Confidence, string Impact,
-    string? RecommendationId, Metric[] Metrics, ObjectExample[] Objects, long ObjectCount,
+    string RecommendationId, Metric[] Metrics, ObjectExample[] Objects, long ObjectCount,
     MetricGroup[] Groups, int GroupCount, string[] Limitations);
 
 public sealed record RuleReport(RuleCoverage[] Coverage, Finding[] Findings);

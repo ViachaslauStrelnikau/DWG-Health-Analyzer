@@ -23,11 +23,12 @@ try
         return 1;
     }
     var profile = RuleProfile.Named(profileId);
+    var recommendations = RecommendationCatalog.All.ToArray();
     var snapshot = new AcadDrawingReader().Read(args[2]);
     var report = RuleEngine.Evaluate(snapshot, profile);
-    Send("result", result: new AnalysisResult(AnalysisProtocol.SchemaVersion, "0.2.0",
+    Send("result", result: new AnalysisResult(AnalysisProtocol.SchemaVersion, "0.3.0",
         AcadDrawingReader.Version, started, elapsed.ElapsedMilliseconds, "partial", snapshot.Drawing,
-        report.Coverage, RuleEngine.Version, profile, report.Findings, snapshot.Xrefs));
+        report.Coverage, RuleEngine.Version, profile, report.Findings, snapshot.Xrefs, recommendations));
     return 0;
 }
 catch (Exception error)

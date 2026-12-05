@@ -164,7 +164,7 @@ public static class RuleEngine
                 status = "not_checked";
             coverage.Add(new(id, gap == null ? status : "not_checked", gap ?? "observed_scope"));
             findings.Add(new(id, 1, status, status == "not_checked" ? "unknown" : confidence, impact,
-                status is "warning" or "info" ? "REC-" + id : null,
+                "REC-" + id,
                 metrics, objects ?? [], objectCount, groups ?? [], groupCount,
                 gap == null ? limitations ?? [] : [gap, .. limitations ?? []]));
         }

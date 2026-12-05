@@ -12,6 +12,7 @@ internal static class RuleChecks
         Graph();
         Xrefs(directory);
         await Export(report);
+        Recommendations(report);
     }
 
     private static void EmptyAndPartial()
@@ -165,8 +166,50 @@ internal static class RuleChecks
         using var output = new MemoryStream();
         await JsonReport.WriteAsync(output, result);
         var parsed = JsonSerializer.Deserialize<AnalysisResult>(output.ToArray(), AnalysisProtocol.Json);
-        Require(parsed?.Xrefs.Single().SavedPath == null && parsed?.Findings.Length == 14,
+        Require(parsed is { SchemaVersion: 3 } && parsed.Xrefs.Single().SavedPath == null &&
+            parsed.Findings.Length == 14 && parsed.Recommendations.Length == 14,
             "versioned JSON export redacts absolute path");
+    }
+
+    private static void Recommendations(AnalysisResult report)
+    {
+        var catalog = report.Recommendations;
+        var byId = catalog.ToDictionary(entry => entry.RecommendationId, StringComparer.Ordinal);
+        Require(RecommendationCatalog.IsValid(catalog) && report.Findings.All(finding =>
+            byId.TryGetValue(finding.RecommendationId, out var item) && item.RuleId == finding.RuleId),
+            "worker resolves every P0 finding to the Russian recommendation catalog");
+        Require(catalog.All(entry => entry.SourceCheckedOn == new DateOnly(2026, 12, 5) &&
+            entry.VersionScope.Contains("AutoCAD 2027", StringComparison.Ordinal) &&
+            entry.Title.Any(character => character is >= 'А' and <= 'я')),
+            "localized entries include the verified release and source date");
+        var audit = byId["REC-INT-001"];
+        Require(audit.Steps.Any(step => step.Contains("_No", StringComparison.Ordinal)) &&
+            audit.Commands.Any(command => command is { Command: "_RECOVER", CanChangeDrawing: true }),
+            "AUDIT no-fix workflow and conditional RECOVER");
+
+        Reject([catalog[1], .. catalog.Skip(1)], "duplicate rule");
+        Reject([.. catalog.Skip(1)], "missing rule");
+        Reject([audit with { DataWarning = "Сохраните файл." }, .. catalog.Skip(1)], "missing copy warning");
+        Reject([audit with { Commands = [audit.Commands[0] with { Command = "_AUDIT\n_ERASE" }] },
+            .. catalog.Skip(1)], "multiline command");
+        Reject([audit with { Commands = [audit.Commands[0] with
+            { SourceUrl = "https://help.autodesk.com.example.invalid/cloudhelp/2027/manual" }] },
+            .. catalog.Skip(1)], "unapproved source");
+
+        static void Reject(Recommendation[] catalog, string scenario)
+        {
+            using var invalid = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(catalog, AnalysisProtocol.Json));
+            try
+            {
+                RecommendationCatalog.Read(invalid);
+            }
+            catch (InvalidDataException)
+            {
+                Console.WriteLine("PASS recommendation catalog rejects " + scenario);
+                return;
+            }
+            throw new InvalidOperationException("Accepted " + scenario);
+        }
     }
 
     private static DrawingSnapshot Snapshot(params BlockFact[] blocks) =>
